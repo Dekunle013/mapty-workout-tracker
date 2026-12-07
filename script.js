@@ -300,7 +300,7 @@ class App {
       },
     });
 
-    // workout.click();
+    workout.click();
   }
 
   _setLocalStorage() {
@@ -309,8 +309,19 @@ class App {
 
   _getLocalStorage() {
     const data = JSON.parse(localStorage.getItem("workouts"));
+    console.log(data);
 
     if (!data) return;
+
+    data.forEach((work) => {
+      if (work.type === "running") {
+        Object.setPrototypeOf(work, Running.prototype);
+      }
+
+      if (work.type === "cycling") {
+        Object.setPrototypeOf(work, Cycling.prototype);
+      }
+    });
 
     this.#workout = data;
 
