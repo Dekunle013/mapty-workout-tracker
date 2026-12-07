@@ -9,6 +9,7 @@ const inputDistance = document.querySelector(".form__input--distance");
 const inputDuration = document.querySelector(".form__input--duration");
 const inputCadence = document.querySelector(".form__input--cadence");
 const inputElevation = document.querySelector(".form__input--elevation");
+const btnDeleteAll = document.querySelector(".btn--delete-all");
 
 class Workout {
   date = new Date();
@@ -92,6 +93,7 @@ class App {
   #mapEvent;
   #workout = [];
   #markers = new Map(); // workout id → marker
+  #deleteAllThreshold = 2;
 
   constructor() {
     // Get user's position
@@ -105,6 +107,7 @@ class App {
     inputType.addEventListener("change", this._toggleElevationField.bind(this));
     containerWorkouts.addEventListener("click", this._moveToPopup.bind(this));
     containerWorkouts.addEventListener("click", this._deleteWorkout.bind(this));
+    btnDeleteAll.addEventListener("click", this._deleteAll.bind(this));
   }
 
   _getPosition() {
@@ -218,6 +221,8 @@ class App {
 
     // Set local storage to all workouts
     this._setLocalStorage();
+
+    this._toggleDeleteAll();
   }
 
   _renderWorkoutMarker(workout) {
@@ -334,6 +339,38 @@ class App {
 
     // Save to local storage
     this._setLocalStorage();
+
+    // Hide the delete all button if necessary
+    this._toggleDeleteAll();
+  }
+
+  _deleteAll() {
+    if (!this.#workout.length) return;
+    if (!confirm("Are you sure you want to delete all workouts?")) return;
+
+    // Remove every pin from the map
+    this.#markers.forEach((marker) => marker.remove());
+    this.#markers.clear();
+
+    // Empty the array
+    this.#workout = [];
+
+    // Remove all cards from the list
+    containerWorkouts.querySelectorAll(".workout").forEach((el) => el.remove());
+
+    // Clear local storage
+    localStorage.removeItem("workouts");
+
+    // Hide the delete all button
+    this._toggleDeleteAll();
+  }
+
+  _toggleDeleteAll() {
+    if (this.#workout.length > this.#deleteAllThreshold) {
+      btnDeleteAll.classList.remove("hidden");
+    } else {
+      btnDeleteAll.classList.add("hidden");
+    }
   }
 
   _setLocalStorage() {
@@ -361,6 +398,8 @@ class App {
     this.#workout.forEach((work) => {
       this._renderWorkout(work);
     });
+
+    this._toggleDeleteAll();
   }
 
   reset() {

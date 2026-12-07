@@ -7,6 +7,9 @@
   --color-light--1: #aaa;
   --color-light--2: #ececec;
   --color-light--3: rgb(214, 222, 224);
+
+  --color-delete--1: #ec1818;
+  --color-delete--2: #827f7f;
 }
 
 * {
@@ -131,6 +134,28 @@ a:visited {
 .workout__delete:hover {
   opacity: 1;
   color: #ff6b6b;
+}
+
+.btn--delete-all {
+  background-color: var(--color-dark--2);
+  color: #fff;
+  border: none;
+  border-radius: 5px;
+  padding: 0.75rem 1.5rem;
+  font-size: 1.4rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  margin-bottom: 1.75rem;
+}
+
+.btn--delete-all:hover {
+  opacity: 1;
+  background-color: var(--color-delete--1);
+}
+
+.btn--delete-all.hidden {
+  display: none;
 }
 
 .form {
