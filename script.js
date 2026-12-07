@@ -91,6 +91,7 @@ class App {
   #mapZoomLevel = 13;
   #mapEvent;
   #workout = [];
+  #markers = new Map(); // workout id → marker
 
   constructor() {
     // Get user's position
@@ -103,6 +104,7 @@ class App {
     form.addEventListener("submit", this._newWorkout.bind(this));
     inputType.addEventListener("change", this._toggleElevationField.bind(this));
     containerWorkouts.addEventListener("click", this._moveToPopup.bind(this));
+    containerWorkouts.addEventListener("click", this._deleteWorkout.bind(this));
   }
 
   _getPosition() {
@@ -219,7 +221,7 @@ class App {
   }
 
   _renderWorkoutMarker(workout) {
-    new Marker(workout.coords)
+    const marker = new Marker(workout.coords)
       .addTo(this.#map)
       .bindPopup(
         new Popup({
@@ -234,12 +236,18 @@ class App {
         `${workout.type === "running" ? "🏃‍♂️" : "🚴‍♀️"} ${workout.description}`,
       )
       .openPopup();
+
+    this.#markers.set(workout.id, marker); // Store the marker in the map with workout id as key
+    console.log(this.#markers);
+
+    // setTimeout(() => marker.remove(), 3000);
   }
 
   _renderWorkout(workout) {
     let html = `
     <li class="workout workout--${workout.type}" data-id="${workout.id}">
           <h2 class="workout__title">${workout.description}</h2>
+          <button class="workout__delete">❌</button>
           <div class="workout__details">
             <span class="workout__icon">${workout.type === "running" ? "🏃‍♂️" : "🚴‍♀️"}</span>
             <span class="workout__value">${workout.distance}</span>
@@ -283,6 +291,8 @@ class App {
   }
 
   _moveToPopup(e) {
+    if (e.target.closest(".workout__delete")) return;
+
     const workoutEl = e.target.closest(".workout");
     console.log(workoutEl);
 
@@ -301,6 +311,29 @@ class App {
     });
 
     workout.click();
+  }
+
+  _deleteWorkout(e) {
+    const deleteBtn = e.target.closest(".workout__delete");
+    if (!deleteBtn) return;
+    if (!confirm("Are you sure you want to delete this workout?")) return;
+
+    const workoutEl = deleteBtn.closest(".workout");
+    // console.log(workoutEl.dataset.id);
+    const id = workoutEl.dataset.id;
+
+    // Remove the card
+    workoutEl.remove();
+
+    // Remove the pin
+    this.#markers.get(id).remove();
+    this.#markers.delete(id);
+
+    // Remove from the array
+    this.#workout = this.#workout.filter((work) => work.id !== id);
+
+    // Save to local storage
+    this._setLocalStorage();
   }
 
   _setLocalStorage() {
