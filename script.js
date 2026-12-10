@@ -94,6 +94,7 @@ class App {
   #workout = [];
   #markers = new Map(); // workout id → marker
   #deleteAllThreshold = 2;
+  #editingId = null;
 
   constructor() {
     // Get user's position
@@ -108,6 +109,7 @@ class App {
     containerWorkouts.addEventListener("click", this._moveToPopup.bind(this));
     containerWorkouts.addEventListener("click", this._deleteWorkout.bind(this));
     btnDeleteAll.addEventListener("click", this._deleteAll.bind(this));
+    containerWorkouts.addEventListener("click", this._editWorkout.bind(this));
   }
 
   _getPosition() {
@@ -148,6 +150,17 @@ class App {
 
   _showForm(mapE) {
     this.#mapEvent = mapE;
+
+    if (this.#editingId) {
+      this.#editingId = null;
+      inputType.disabled = false;
+      inputDistance.value =
+        inputDuration.value =
+        inputElevation.value =
+        inputCadence.value =
+          "";
+    }
+
     form.classList.remove("hidden");
     inputDistance.focus();
   }
@@ -164,6 +177,64 @@ class App {
     const allPositive = (...inputs) => inputs.every((inp) => inp > 0);
 
     e.preventDefault();
+
+    // Edit branch ----
+    if (this.#editingId) {
+      const workout = this.#workout.find((work) => work.id === this.#editingId);
+
+      const distance = +inputDistance.value;
+      const duration = +inputDuration.value;
+
+      if (workout.type === "running") {
+        const cadence = +inputCadence.value;
+
+        if (
+          !validInputs(distance, duration, cadence) ||
+          !allPositive(distance, duration, cadence)
+        )
+          return alert("Input field has to be a positive number!");
+
+        workout.distance = distance;
+        workout.duration = duration;
+        workout.cadence = cadence;
+        workout.calcPace();
+      }
+
+      if (workout.type === "cycling") {
+        const elevation = +inputElevation.value;
+
+        // Check if data is valid
+        if (
+          !validInputs(distance, duration, elevation) ||
+          !allPositive(distance, duration)
+        )
+          return alert("Input field has to be a positive number!");
+
+        workout.distance = distance;
+        workout.duration = duration;
+        workout.elevationGain = elevation;
+        workout.calcSpeed();
+      }
+
+      // Replace the old card with a fresh one
+      containerWorkouts
+        .querySelector(`.workout[data-id="${workout.id}"]`)
+        .remove();
+      this._renderWorkout(workout);
+
+      // Save, then reset the edit state and hide the form
+      this._setLocalStorage();
+      this.#editingId = null;
+      inputType.disabled = false;
+      inputDistance.value =
+        inputDuration.value =
+        inputElevation.value =
+        inputCadence.value =
+          "";
+      form.classList.add("hidden");
+
+      return;
+    }
 
     // Get data from form
     const type = inputType.value;
@@ -242,8 +313,8 @@ class App {
       )
       .openPopup();
 
-    this.#markers.set(workout.id, marker); // Store the marker in the map with workout id as key
-    console.log(this.#markers);
+    // Store the marker in the map with workout id as key
+    this.#markers.set(workout.id, marker);
 
     // setTimeout(() => marker.remove(), 3000);
   }
@@ -253,6 +324,7 @@ class App {
     <li class="workout workout--${workout.type}" data-id="${workout.id}">
           <h2 class="workout__title">${workout.description}</h2>
           <button class="workout__delete">❌</button>
+          <button class="workout__edit" title="Edit workout">📝</button>
           <div class="workout__details">
             <span class="workout__icon">${workout.type === "running" ? "🏃‍♂️" : "🚴‍♀️"}</span>
             <span class="workout__value">${workout.distance}</span>
@@ -296,17 +368,15 @@ class App {
   }
 
   _moveToPopup(e) {
-    if (e.target.closest(".workout__delete")) return;
+    if (e.target.closest(".workout__delete, .workout__edit")) return;
 
     const workoutEl = e.target.closest(".workout");
-    console.log(workoutEl);
 
     if (!workoutEl) return;
 
     const workout = this.#workout.find(
       (work) => work.id === workoutEl.dataset.id,
     );
-    console.log(workout);
 
     this.#map.setView(workout.coords, this.#mapZoomLevel, {
       animate: true,
@@ -318,13 +388,40 @@ class App {
     workout.click();
   }
 
+  _editWorkout(e) {
+    const editBtn = e.target.closest(".workout__edit");
+    if (!editBtn) return;
+
+    const id = editBtn.closest(".workout").dataset.id;
+    const workout = this.#workout.find((work) => work.id === id);
+
+    this.#editingId = id;
+
+    form.classList.remove("hidden");
+    inputType.value = workout.type;
+    inputCadence
+      .closest(".form__row")
+      .classList.toggle("form__row--hidden", workout.type === "cycling");
+    inputElevation
+      .closest(".form__row")
+      .classList.toggle("form__row--hidden", workout.type === "running");
+    inputDistance.value = workout.distance;
+    inputDuration.value = workout.duration;
+
+    if (workout.type === "running") inputCadence.value = workout.cadence;
+    if (workout.type === "cycling")
+      inputElevation.value = workout.elevationGain;
+
+    inputType.disabled = true;
+    inputDistance.focus();
+  }
+
   _deleteWorkout(e) {
     const deleteBtn = e.target.closest(".workout__delete");
     if (!deleteBtn) return;
     if (!confirm("Are you sure you want to delete this workout?")) return;
 
     const workoutEl = deleteBtn.closest(".workout");
-    // console.log(workoutEl.dataset.id);
     const id = workoutEl.dataset.id;
 
     // Remove the card
@@ -379,7 +476,7 @@ class App {
 
   _getLocalStorage() {
     const data = JSON.parse(localStorage.getItem("workouts"));
-    console.log(data);
+    // console.log(data);
 
     if (!data) return;
 
@@ -409,5 +506,3 @@ class App {
 }
 
 const app = new App();
-
-// console.log("Hello");

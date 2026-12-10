@@ -158,6 +158,23 @@ a:visited {
   display: none;
 }
 
+.workout__edit {
+  position: absolute;
+  top: 1rem;
+  right: 3.5rem;
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: 1.4rem;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 0.2s;
+}
+
+.workout__edit:hover {
+  opacity: 1;
+}
+
 .form {
   background-color: var(--color-dark--2);
   border-radius: 5px;
