@@ -146,6 +146,8 @@ class App {
     this.#workout.forEach((work) => {
       this._renderWorkoutMarker(work);
     });
+
+    this._fitAllWorkouts();
   }
 
   _showForm(mapE) {
@@ -386,6 +388,14 @@ class App {
     });
 
     workout.click();
+  }
+
+  _fitAllWorkouts() {
+    if (!this.#workout.length) return;
+
+    const coords = this.#workout.map((work) => work.coords);
+
+    this.#map.fitBounds(coords, { padding: [50, 50], maxZoom: 15 });
   }
 
   _editWorkout(e) {
