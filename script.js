@@ -1,7 +1,10 @@
 "use strict";
 
-import { Map as LeafletMap, TileLayer, Marker, Popup, LatLng } from "leaflet";
+import { Map as LeafletMap, TileLayer, Marker, Popup } from "leaflet";
 
+/////////////////////////////////////////////////
+// DOM ELEMENTS
+/////////////////////////////////////////////////
 const form = document.querySelector(".form");
 const containerWorkouts = document.querySelector(".workouts");
 const inputType = document.querySelector(".form__input--type");
@@ -10,44 +13,42 @@ const inputDuration = document.querySelector(".form__input--duration");
 const inputCadence = document.querySelector(".form__input--cadence");
 const inputElevation = document.querySelector(".form__input--elevation");
 const btnDeleteAll = document.querySelector(".btn--delete-all");
-const toast = document.querySelector(".toast");
+const toast = document.querySelector(".toast"); // message banner (errors / success)
 
+/////////////////////////////////////////////////
+// DATA CLASSES
+/////////////////////////////////////////////////
+
+// Parent class: everything shared by every workout
 class Workout {
   date = new Date();
-  id = (Date.now() + "").slice(-10);
+  id = (Date.now() + "").slice(-10); // last 10 digits of the timestamp, used as a unique id
   clicks = 0;
 
   constructor(coords, duration, distance) {
-    this.coords = coords; // [lat, log]
+    this.coords = coords; // [lat, lng]
     this.duration = duration; // min
     this.distance = distance; // km
   }
 
+  // Builds text like "Running on March 5"
   _setDescription() {
     // prettier-ignore
     const months = [
-      "January",
-      "February",
-      "March",
-      "April",
-      "May",
-      "June",
-      "July",
-      "August",
-      "September",
-      "October",
-      "November",
-      "December",
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December",
     ];
 
     this.description = `${this.type[0].toUpperCase()}${this.type.slice(1)} on ${months[this.date.getMonth()]} ${this.date.getDate()}`;
   }
 
+  // Counts how many times the card was clicked
   click() {
     this.clicks++;
   }
 }
 
+// Child class: running adds cadence and pace
 class Running extends Workout {
   type = "running";
 
@@ -65,6 +66,7 @@ class Running extends Workout {
   }
 }
 
+// Child class: cycling adds elevation gain and speed
 class Cycling extends Workout {
   type = "cycling";
 
@@ -82,59 +84,71 @@ class Cycling extends Workout {
   }
 }
 
-// const running = new Running([39, -12], 5.2, 24, 178);
-// const cycling = new Cycling([39, -12], 27, 95, 523);
+// Quick manual tests (kept for reference)
+// const running = new Running([39, -12], 24, 5.2, 178);
+// const cycling = new Cycling([39, -12], 95, 27, 523);
 // console.log(running, cycling);
 
 //--------------------------------------------------------
-// Application Architecture
+// APPLICATION ARCHITECTURE
+//--------------------------------------------------------
 class App {
+  // Private fields
   #map;
   #mapZoomLevel = 13;
-  #mapEvent;
-  #workout = [];
-  #markers = new Map(); // workout id → marker
-  #deleteAllThreshold = 2;
-  #editingId = null;
+  #mapEvent; // the last map click (gives us the coordinates)
+  #workout = []; // array of all workouts
+  #markers = new Map(); // workout id → map marker (needed to delete a pin)
+  #deleteAllThreshold = 2; // "Delete all" shows when workouts exceed this number
+  #editingId = null; // id of the workout being edited, or null when adding
 
   constructor() {
-    // Get user's position
+    // Get user's position (loads the map)
     this._getPosition();
 
     // Get data from local storage
     this._getLocalStorage();
 
-    // Attach event handlers
+    // Attach event handlers (bind keeps `this` pointing to the App)
     form.addEventListener("submit", this._newWorkout.bind(this));
     inputType.addEventListener("change", this._toggleElevationField.bind(this));
+    // Three listeners on the same list (event delegation: each one checks what was clicked)
     containerWorkouts.addEventListener("click", this._moveToPopup.bind(this));
     containerWorkouts.addEventListener("click", this._deleteWorkout.bind(this));
-    btnDeleteAll.addEventListener("click", this._deleteAll.bind(this));
     containerWorkouts.addEventListener("click", this._editWorkout.bind(this));
+    btnDeleteAll.addEventListener("click", this._deleteAll.bind(this));
   }
 
+  // ---------- UI helpers ----------
+
+  // Shows the toast banner; type is "error" (red) or "success" (green)
   _showMessage(text, type = "error") {
     toast.textContent = text;
-    toast.className = `toast toast--${type}`;
+    toast.className = `toast toast--${type}`; // replacing classes also removes "hidden"
 
-    clearTimeout(this._toastTimer);
+    clearTimeout(this._toastTimer); // stop an older timer from hiding a newer message
     this._toastTimer = setTimeout(() => toast.classList.add("hidden"), 3000);
   }
 
+  // ---------- Map ----------
+
   _getPosition() {
     if (navigator.geolocation)
-      navigator.geolocation.getCurrentPosition(this._loadMap.bind(this), () => {
-        () => this._showMessage("Could not get your location.");
-      });
+      navigator.geolocation.getCurrentPosition(
+        this._loadMap.bind(this),
+        // FIX: the old version wrapped the call in a second arrow function that never ran,
+        // so the error message was never shown
+        () => this._showMessage("Could not get your location."),
+      );
   }
 
   _loadMap(position) {
-    const { latitude, longitude, accuracy } = position.coords;
+    // `accuracy` was destructured but never used
+    // const { latitude, longitude, accuracy } = position.coords;
+    const { latitude, longitude } = position.coords;
     // console.log(`https://www.google.com/maps/@${latitude},${longitude}`);
-    // console.log(`Accuracy: ${accuracy} meters`);
 
     const coords = [latitude, longitude];
-    // console.log(this);
 
     this.#map = new LeafletMap("map").setView(coords, this.#mapZoomLevel);
 
@@ -143,6 +157,7 @@ class App {
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(this.#map);
 
+    // Demo marker from the tutorial, replaced by the workout markers
     // new Marker(coords)
     //   .addTo(this.#map)
     //   .bindPopup("A pretty CSS popup.<br>Easily customizable.")
@@ -152,16 +167,32 @@ class App {
     this.#map.on("click", this._showForm.bind(this));
 
     // Render workout markers from local storage
+    // (markers need the map, so they are drawn here, not in _getLocalStorage)
     this.#workout.forEach((work) => {
       this._renderWorkoutMarker(work);
     });
 
+    // Zoom the map so all saved workouts are visible
     this._fitAllWorkouts();
   }
 
+  // Zooms and pans the map so every workout pin is visible
+  _fitAllWorkouts() {
+    if (!this.#workout.length) return; // nothing to fit
+
+    const coords = this.#workout.map((work) => work.coords);
+
+    // padding keeps pins off the edge; maxZoom stops a single pin from zooming in too far
+    this.#map.fitBounds(coords, { padding: [50, 50], maxZoom: 15 });
+  }
+
+  // ---------- Form ----------
+
+  // Runs when the map is clicked
   _showForm(mapE) {
     this.#mapEvent = mapE;
 
+    // A map click means "add a new workout", so leave edit mode and clear the old values
     if (this.#editingId) {
       this.#editingId = null;
       inputType.disabled = false;
@@ -176,12 +207,15 @@ class App {
     inputDistance.focus();
   }
 
+  // Swaps the cadence / elevation row when the type dropdown changes
   _toggleElevationField() {
     inputElevation.closest(".form__row").classList.toggle("form__row--hidden");
     inputCadence.closest(".form__row").classList.toggle("form__row--hidden");
   }
 
+  // Runs on form submit: edits an existing workout OR adds a new one
   _newWorkout(e) {
+    // Validation helpers
     const validInputs = (...inputs) =>
       inputs.every((inp) => Number.isFinite(inp));
 
@@ -189,7 +223,7 @@ class App {
 
     e.preventDefault();
 
-    // Edit branch ----
+    // ===== EDIT BRANCH =====
     if (this.#editingId) {
       const workout = this.#workout.find((work) => work.id === this.#editingId);
 
@@ -208,13 +242,13 @@ class App {
         workout.distance = distance;
         workout.duration = duration;
         workout.cadence = cadence;
-        workout.calcPace();
+        workout.calcPace(); // recalculate, otherwise the card shows a stale pace
       }
 
       if (workout.type === "cycling") {
         const elevation = +inputElevation.value;
 
-        // Check if data is valid
+        // Elevation may be negative, so only distance and duration must be positive
         if (
           !validInputs(distance, duration, elevation) ||
           !allPositive(distance, duration)
@@ -224,7 +258,7 @@ class App {
         workout.distance = distance;
         workout.duration = duration;
         workout.elevationGain = elevation;
-        workout.calcSpeed();
+        workout.calcSpeed(); // recalculate, otherwise the card shows a stale speed
       }
 
       // Replace the old card with a fresh one
@@ -245,8 +279,10 @@ class App {
       form.classList.add("hidden");
 
       this._showMessage("Workout Updated!", "success");
-      return;
+      return; // stop here so the add-new code below does not run
     }
+
+    // ===== ADD-NEW BRANCH =====
 
     // Get data from form
     const type = inputType.value;
@@ -266,6 +302,7 @@ class App {
       )
         return this._showMessage("Please enter positive numbers only.");
 
+      // Argument order must match the constructor: (coords, duration, distance, cadence)
       workout = new Running([lat, lng], duration, distance, cadence);
     }
 
@@ -285,7 +322,7 @@ class App {
 
     // Add new object to workout array
     this.#workout.push(workout);
-    console.log(workout);
+    // console.log(workout);
 
     // Render workout on map as a marker
     this._renderWorkoutMarker(workout);
@@ -293,24 +330,28 @@ class App {
     // Render workout on list
     this._renderWorkout(workout);
 
-    // Hide form + Clear input fields
+    // Hide form + clear input fields
     inputDistance.value =
       inputDuration.value =
       inputElevation.value =
       inputCadence.value =
         "";
-    form.style.display = "none";
+    form.style.display = "none"; // skip the slide-out animation
     form.classList.add("hidden");
-    setTimeout(() => (form.style.display = "grid"), 1000);
+    setTimeout(() => (form.style.display = "grid"), 1000); // restore so it can show again
 
     // Set local storage to all workouts
     this._setLocalStorage();
 
+    // Show or hide the "Delete all" button
     this._toggleDeleteAll();
 
     this._showMessage("Workout added!", "success");
   }
 
+  // ---------- Rendering ----------
+
+  // Draws the pin on the map and remembers it by workout id
   _renderWorkoutMarker(workout) {
     const marker = new Marker(workout.coords)
       .addTo(this.#map)
@@ -328,13 +369,16 @@ class App {
       )
       .openPopup();
 
-    // Store the marker in the map with workout id as key
+    // Store the marker with the workout id as key, so delete can find it later
     this.#markers.set(workout.id, marker);
 
+    // Test line used to prove marker.remove() works
     // setTimeout(() => marker.remove(), 3000);
   }
 
+  // Builds the workout card and inserts it under the form
   _renderWorkout(workout) {
+    // Shared part: both types have these
     let html = `
     <li class="workout workout--${workout.type}" data-id="${workout.id}">
           <h2 class="workout__title">${workout.description}</h2>
@@ -352,6 +396,7 @@ class App {
           </div>
           `;
 
+    // Running-only part
     if (workout.type === "running")
       html += `
           <div class="workout__details">
@@ -365,6 +410,8 @@ class App {
             <span class="workout__unit">spm</span>
           </div>
             `;
+
+    // Cycling-only part
     if (workout.type === "cycling")
       html += `
           <div class="workout__details">
@@ -378,11 +425,16 @@ class App {
             <span class="workout__unit">m</span>
           </div>
     `;
-    html += `</li>`;
-    form.insertAdjacentHTML("afterend", html);
+
+    html += `</li>`; // close the card once, for both types
+    form.insertAdjacentHTML("afterend", html); // newest card goes on top
   }
 
+  // ---------- Card actions (event delegation) ----------
+
+  // Click a card → pan the map to its pin
   _moveToPopup(e) {
+    // Ignore clicks on the ❌ / 📝 buttons
     if (e.target.closest(".workout__delete, .workout__edit")) return;
 
     const workoutEl = e.target.closest(".workout");
@@ -403,14 +455,7 @@ class App {
     workout.click();
   }
 
-  _fitAllWorkouts() {
-    if (!this.#workout.length) return;
-
-    const coords = this.#workout.map((work) => work.coords);
-
-    this.#map.fitBounds(coords, { padding: [50, 50], maxZoom: 15 });
-  }
-
+  // Click 📝 → fill the form with the workout's values and enter edit mode
   _editWorkout(e) {
     const editBtn = e.target.closest(".workout__edit");
     if (!editBtn) return;
@@ -418,16 +463,19 @@ class App {
     const id = editBtn.closest(".workout").dataset.id;
     const workout = this.#workout.find((work) => work.id === id);
 
-    this.#editingId = id;
+    this.#editingId = id; // remember which workout is being edited
 
     form.classList.remove("hidden");
     inputType.value = workout.type;
+
+    // Force the right row to show (changing .value by code does not fire "change")
     inputCadence
       .closest(".form__row")
       .classList.toggle("form__row--hidden", workout.type === "cycling");
     inputElevation
       .closest(".form__row")
       .classList.toggle("form__row--hidden", workout.type === "running");
+
     inputDistance.value = workout.distance;
     inputDuration.value = workout.duration;
 
@@ -435,10 +483,11 @@ class App {
     if (workout.type === "cycling")
       inputElevation.value = workout.elevationGain;
 
-    inputType.disabled = true;
+    inputType.disabled = true; // type can't change (Running ↔ Cycling is a different class)
     inputDistance.focus();
   }
 
+  // Click ❌ → remove card, pin, array entry and saved data
   _deleteWorkout(e) {
     const deleteBtn = e.target.closest(".workout__delete");
     if (!deleteBtn) return;
@@ -447,17 +496,17 @@ class App {
     const workoutEl = deleteBtn.closest(".workout");
     const id = workoutEl.dataset.id;
 
-    // Remove the card
+    // 1. Remove the card
     workoutEl.remove();
 
-    // Remove the pin
+    // 2. Remove the pin
     this.#markers.get(id).remove();
     this.#markers.delete(id);
 
-    // Remove from the array
+    // 3. Remove from the array
     this.#workout = this.#workout.filter((work) => work.id !== id);
 
-    // Save to local storage
+    // 4. Save to local storage
     this._setLocalStorage();
 
     // Hide the delete all button if necessary
@@ -466,6 +515,7 @@ class App {
     this._showMessage("Workout Deleted!", "success");
   }
 
+  // Click "Delete all" → same four steps, for every workout
   _deleteAll() {
     if (!this.#workout.length) return;
     if (!confirm("Confirm to delete all workouts?")) return;
@@ -477,7 +527,7 @@ class App {
     // Empty the array
     this.#workout = [];
 
-    // Remove all cards from the list
+    // Remove all cards (not innerHTML = "", because the form lives inside this list)
     containerWorkouts.querySelectorAll(".workout").forEach((el) => el.remove());
 
     // Clear local storage
@@ -485,8 +535,11 @@ class App {
 
     // Hide the delete all button
     this._toggleDeleteAll();
+
+    this._showMessage("All workouts deleted.", "success");
   }
 
+  // Shows "Delete all" only when workouts exceed the threshold
   _toggleDeleteAll() {
     if (this.#workout.length > this.#deleteAllThreshold) {
       btnDeleteAll.classList.remove("hidden");
@@ -494,6 +547,8 @@ class App {
       btnDeleteAll.classList.add("hidden");
     }
   }
+
+  // ---------- Local storage ----------
 
   _setLocalStorage() {
     localStorage.setItem("workouts", JSON.stringify(this.#workout));
@@ -503,8 +558,10 @@ class App {
     const data = JSON.parse(localStorage.getItem("workouts"));
     // console.log(data);
 
-    if (!data) return;
+    if (!data) return; // first visit: nothing saved yet
 
+    // JSON turns objects into plain objects and loses the prototype link,
+    // so reconnect each one to Running or Cycling to get its methods back
     data.forEach((work) => {
       if (work.type === "running") {
         Object.setPrototypeOf(work, Running.prototype);
@@ -524,6 +581,8 @@ class App {
     this._toggleDeleteAll();
   }
 
+  // Clears saved workouts and reloads. Call as app.reset().
+  // Note: `app` is module-scoped, so to use it from the console, add: window.app = app;
   reset() {
     localStorage.removeItem("workouts");
     location.reload();
