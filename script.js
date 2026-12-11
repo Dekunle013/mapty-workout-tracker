@@ -10,6 +10,7 @@ const inputDuration = document.querySelector(".form__input--duration");
 const inputCadence = document.querySelector(".form__input--cadence");
 const inputElevation = document.querySelector(".form__input--elevation");
 const btnDeleteAll = document.querySelector(".btn--delete-all");
+const toast = document.querySelector(".toast");
 
 class Workout {
   date = new Date();
@@ -112,10 +113,18 @@ class App {
     containerWorkouts.addEventListener("click", this._editWorkout.bind(this));
   }
 
+  _showMessage(text, type = "error") {
+    toast.textContent = text;
+    toast.className = `toast toast--${type}`;
+
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => toast.classList.add("hidden"), 3000);
+  }
+
   _getPosition() {
     if (navigator.geolocation)
       navigator.geolocation.getCurrentPosition(this._loadMap.bind(this), () => {
-        alert("Error fetching your location.");
+        () => this._showMessage("Could not get your location.");
       });
   }
 
@@ -194,7 +203,7 @@ class App {
           !validInputs(distance, duration, cadence) ||
           !allPositive(distance, duration, cadence)
         )
-          return alert("Input field has to be a positive number!");
+          return this._showMessage("Please enter positive numbers only.");
 
         workout.distance = distance;
         workout.duration = duration;
@@ -210,7 +219,7 @@ class App {
           !validInputs(distance, duration, elevation) ||
           !allPositive(distance, duration)
         )
-          return alert("Input field has to be a positive number!");
+          return this._showMessage("Please enter positive numbers only.");
 
         workout.distance = distance;
         workout.duration = duration;
@@ -235,6 +244,7 @@ class App {
           "";
       form.classList.add("hidden");
 
+      this._showMessage("Workout Updated!", "success");
       return;
     }
 
@@ -254,7 +264,7 @@ class App {
         !validInputs(distance, duration, cadence) ||
         !allPositive(distance, duration, cadence)
       )
-        return alert("Input field has to be a positive number!");
+        return this._showMessage("Please enter positive numbers only.");
 
       workout = new Running([lat, lng], duration, distance, cadence);
     }
@@ -268,7 +278,8 @@ class App {
         !validInputs(distance, duration, elevation) ||
         !allPositive(distance, duration)
       )
-        return alert("Input field has to be a positive number!");
+        return this._showMessage("Please enter positive numbers only.");
+
       workout = new Cycling([lat, lng], duration, distance, elevation);
     }
 
@@ -296,6 +307,8 @@ class App {
     this._setLocalStorage();
 
     this._toggleDeleteAll();
+
+    this._showMessage("Workout added!", "success");
   }
 
   _renderWorkoutMarker(workout) {
@@ -429,7 +442,7 @@ class App {
   _deleteWorkout(e) {
     const deleteBtn = e.target.closest(".workout__delete");
     if (!deleteBtn) return;
-    if (!confirm("Are you sure you want to delete this workout?")) return;
+    if (!confirm("Confirm to delete this workout?")) return;
 
     const workoutEl = deleteBtn.closest(".workout");
     const id = workoutEl.dataset.id;
@@ -449,11 +462,13 @@ class App {
 
     // Hide the delete all button if necessary
     this._toggleDeleteAll();
+
+    this._showMessage("Workout Deleted!", "success");
   }
 
   _deleteAll() {
     if (!this.#workout.length) return;
-    if (!confirm("Are you sure you want to delete all workouts?")) return;
+    if (!confirm("Confirm to delete all workouts?")) return;
 
     // Remove every pin from the map
     this.#markers.forEach((marker) => marker.remove());
